@@ -87,30 +87,74 @@ const dev = process.env['NODE_ENV'] !== 'production';
 const port = Number(process.env['PORT'] || 3000);
 const hostname = '0.0.0.0';
 
-const app = next({ dev, hostname, port });
+const app = next({ dev, dir: process.cwd(), hostname, port });
 const handle = app.getRequestHandler();
+
+function safeParseUrl(rawUrl: string | undefined) {
+  try {
+    return parse(rawUrl || '/', true);
+  } catch {
+    return parse('/', true);
+  }
+}
 
 async function bootstrap() {
   await app.prepare();
   const upgradeHandler = app.getUpgradeHandler();
 
   const server = http.createServer((req, res) => {
-    const parsedUrl = parse(req.url || '/', true);
-    handle(req, res, parsedUrl);
+    const parsedUrl = safeParseUrl(req.url);
+    Promise.resolve()
+      .then(() => handle(req, res, parsedUrl))
+      .catch((err) => {
+        console.error('Request handler error:', err);
+        if (!res.headersSent) {
+          res.statusCode = 500;
+          res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+          res.end('Internal Server Error');
+        } else if (!res.writableEnded) {
+          res.end();
+        }
+      });
+  });
+
+  server.on('clientError', (_err, socket) => {
+    if (!socket.destroyed) {
+      socket.destroy();
+    }
+  });
+
+  server.on('error', (err) => {
+    console.error('HTTP server error:', err);
   });
 
   const wss = new WebSocketServer({ noServer: true, maxPayload: 512 * 1024 });
 
+  wss.on('error', (err) => {
+    console.error('WebSocket server error:', err);
+  });
+
   server.on('upgrade', (req, socket, head) => {
-    const parsedUrl = parse(req.url || '/', true);
+    socket.on('error', () => {
+      // Prevent unhandled socket errors from crashing the process on abrupt disconnects
+    });
+
+    const parsedUrl = safeParseUrl(req.url);
     if (parsedUrl.pathname !== WS_PATH) {
-      upgradeHandler(req, socket, head);
+      Promise.resolve()
+        .then(() => upgradeHandler(req, socket, head))
+        .catch((err) => {
+          console.error('Next.js upgrade handler error:', err);
+          if (!socket.destroyed) socket.destroy();
+        });
       return;
     }
 
     if (!isAllowedWsOrigin(req.headers.origin, req.headers.host)) {
-      socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
-      socket.destroy();
+      if (!socket.destroyed) {
+        socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+        socket.destroy();
+      }
       return;
     }
 
@@ -134,6 +178,12 @@ async function bootstrap() {
         // Ignore teardown errors
       }
     };
+
+    clientWs.on('error', (err) => {
+      console.error('Live Translate WebSocket client error:', err);
+      active = false;
+      void closeSession();
+    });
 
     clientWs.on('message', async (raw) => {
       let msg: ClientControlMessage;
@@ -282,10 +332,26 @@ async function bootstrap() {
     });
   });
 
+  const shutdown = (signal: string) => {
+    console.log(`Received ${signal}, shutting down ReplyMate AI server...`);
+    wss.close();
+    server.close(() => {
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(0), 5000).unref();
+  };
+
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
+
   server.listen(port, hostname, () => {
     console.log(`ReplyMate AI ready on http://${hostname}:${port}`);
   });
 }
+
+process.on('unhandledRejection', (reason) => {
+  console.error('Unhandled promise rejection:', reason);
+});
 
 bootstrap().catch((err) => {
   console.error('Failed to start ReplyMate AI server:', err);
