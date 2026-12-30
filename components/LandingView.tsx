@@ -538,7 +538,7 @@ export function LandingView() {
         <div className="max-w-6xl mx-auto px-6 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
           <span className="font-display font-semibold text-slate-900 text-sm">ReplyMate AI</span>
           <span>Turn Every Customer Conversation Into an Opportunity.</span>
-          <span>© 2026 ReplyMate AI</span>
+          <span>@2026 Doublewbdai</span>
         </div>
       </footer>
     </div>
