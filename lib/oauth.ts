@@ -117,25 +117,171 @@ export function getWebhookUrl(): string {
   return `${getAppUrl()}/api/webhooks/facebook`;
 }
 
+function stripInvisibleChars(value: string): string {
+  return value
+    .replace(/[\u200B-\u200D\u2060\uFEFF]/g, '')
+    .replace(/\u00A0/g, ' ')
+    .trim();
+}
+
+function stripOuterQuotes(value: string): string {
+  let out = stripInvisibleChars(value);
+  while (
+    out.length >= 2 &&
+    ((out.startsWith('"') && out.endsWith('"')) ||
+      (out.startsWith("'") && out.endsWith("'")) ||
+      (out.startsWith('“') && out.endsWith('”')) ||
+      (out.startsWith('‘') && out.endsWith('’')))
+  ) {
+    out = out.slice(1, -1).trim();
+  }
+  return out;
+}
+
 function getNormalizedEnv(name: string): string {
   const raw = process.env[name];
   if (!raw) return '';
-  const trimmed = raw.trim();
-  if (
-    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
-    (trimmed.startsWith("'") && trimmed.endsWith("'"))
-  ) {
-    return trimmed.slice(1, -1).trim();
+  return stripOuterQuotes(raw);
+}
+
+function extractNumericAppId(raw: string): { value: string; repaired: string | null } {
+  const cleaned = stripOuterQuotes(raw);
+  if (!cleaned) return { value: '', repaired: null };
+
+  // Strip stray leading/trailing quotes or punctuation from copy-paste
+  const trimmedPunct = cleaned.replace(/^["'“”‘’`]+|["'“”‘’`,;]+$/g, '').trim();
+  if (/^\d{10,20}$/.test(trimmedPunct)) {
+    const changed = trimmedPunct !== raw;
+    return {
+      value: trimmedPunct,
+      repaired: changed ? 'Cleaned extra quotes or whitespace from FACEBOOK_APP_ID.' : null,
+    };
   }
-  return trimmed;
+
+  // Handle key/label prefixes like "FACEBOOK_APP_ID=123..." or "App ID: 123..."
+  const prefixMatch = trimmedPunct.match(
+    /^(?:facebook_app_id|fb_app_id|meta_app_id|app[_\s-]*id)\s*[:=]\s*(.+)$/i,
+  );
+  if (prefixMatch) {
+    const rest = stripOuterQuotes(prefixMatch[1]).replace(/[\s.\-]+/g, '');
+    if (/^\d{10,20}$/.test(rest)) {
+      return {
+        value: rest,
+        repaired: 'Extracted numeric App ID after removing the label/prefix.',
+      };
+    }
+  }
+
+  // Handle Meta for Developers dashboard URL (explicitly NOT facebook.com Page URLs)
+  const devUrlMatch = trimmedPunct.match(
+    /^https?:\/\/(?:www\.)?developers\.facebook\.com\/apps\/(\d{10,20})(?:[/?#]|$)/i,
+  );
+  if (devUrlMatch) {
+    return {
+      value: devUrlMatch[1],
+      repaired: 'Extracted numeric App ID from your Meta for Developers URL.',
+    };
+  }
+
+  // Handle digits grouped with spaces, hyphens, or dots (e.g., "1234 5678 9012 345")
+  if (/^[\d\s.\-]+$/.test(trimmedPunct)) {
+    const digitsOnly = trimmedPunct.replace(/[\s.\-]+/g, '');
+    if (/^\d{10,20}$/.test(digitsOnly)) {
+      return {
+        value: digitsOnly,
+        repaired: 'Removed extra spaces or dashes inside FACEBOOK_APP_ID.',
+      };
+    }
+    return { value: digitsOnly, repaired: null };
+  }
+
+  return { value: trimmedPunct, repaired: null };
+}
+
+function cleanAppSecret(raw: string): { value: string; repaired: string | null } {
+  const cleaned = stripOuterQuotes(raw);
+  if (!cleaned) return { value: '', repaired: null };
+  const prefixMatch = cleaned.match(
+    /^(?:facebook_app_secret|fb_app_secret|meta_app_secret|app[_\s-]*secret)\s*[:=]\s*(.+)$/i,
+  );
+  if (prefixMatch) {
+    const extracted = stripOuterQuotes(prefixMatch[1]);
+    return {
+      value: extracted,
+      repaired: 'Removed the label/prefix from FACEBOOK_APP_SECRET.',
+    };
+  }
+  return {
+    value: cleaned,
+    repaired: cleaned !== raw ? 'Cleaned extra quotes or whitespace from FACEBOOK_APP_SECRET.' : null,
+  };
+}
+
+function classifyInvalidAppId(rawCleaned: string): string {
+  if (/^(?:MY_|YOUR_|EXAMPLE|PLACEHOLDER)/i.test(rawCleaned)) {
+    return 'still contains a placeholder value instead of your real Meta App ID';
+  }
+  if (/^[0-9a-fA-F]{32}$/.test(rawCleaned)) {
+    return 'looks like a 32-character App Secret rather than the numeric App ID';
+  }
+  if (/^https?:\/\/(?:www\.|m\.|web\.)?(?:facebook|fb)\.com\//i.test(rawCleaned)) {
+    return 'looks like a Facebook Page URL — copy the App ID from developers.facebook.com > App settings > Basic';
+  }
+  if (/^https?:\/\//i.test(rawCleaned)) {
+    return 'looks like a web URL instead of a numeric Meta App ID';
+  }
+  if (/[a-zA-Z]/.test(rawCleaned)) {
+    return `contains letters (${rawCleaned.length} characters) — copy only the numeric App ID`;
+  }
+  if (/^\d+$/.test(rawCleaned)) {
+    return `received ${rawCleaned.length} digits (expected 10–20 digits)`;
+  }
+  return `contains unexpected symbols (${rawCleaned.length} characters, digits only expected)`;
+}
+
+interface ResolvedFacebookCredentials {
+  appId: string;
+  appSecret: string;
+  autoFixedNote: string | null;
+}
+
+function resolveFacebookCredentials(): ResolvedFacebookCredentials {
+  const rawId = process.env['FACEBOOK_APP_ID'] ?? '';
+  const rawSecret = process.env['FACEBOOK_APP_SECRET'] ?? '';
+
+  const extractedId = extractNumericAppId(rawId);
+  const extractedSecret = cleanAppSecret(rawSecret);
+
+  const notes: string[] = [];
+  if (extractedId.repaired) notes.push(extractedId.repaired);
+  if (extractedSecret.repaired) notes.push(extractedSecret.repaired);
+
+  // Detect unambiguous swap: App ID looks like a 32-char hex App Secret & Secret is 10–20 digits
+  if (
+    /^[0-9a-fA-F]{32}$/.test(extractedId.value) &&
+    /^\d{10,20}$/.test(extractedSecret.value)
+  ) {
+    return {
+      appId: extractedSecret.value,
+      appSecret: extractedId.value,
+      autoFixedNote:
+        'Detected that FACEBOOK_APP_ID and FACEBOOK_APP_SECRET were swapped and automatically matched them for this connection.',
+    };
+  }
+
+  return {
+    appId: extractedId.value,
+    appSecret: extractedSecret.value,
+    autoFixedNote: notes.length > 0 ? notes.join(' ') : null,
+  };
 }
 
 export function getFacebookAppId(): string {
-  return getNormalizedEnv('FACEBOOK_APP_ID');
+  return resolveFacebookCredentials().appId;
 }
 
 export function getFacebookAppSecret(): string {
-  return getNormalizedEnv('FACEBOOK_APP_SECRET');
+  return resolveFacebookCredentials().appSecret;
 }
 
 export function getFacebookWebhookVerifyToken(): string {
@@ -147,11 +293,11 @@ export interface FacebookConfigStatus {
   code: 'ok' | 'missing_credentials' | 'missing_app_id' | 'invalid_app_id' | 'missing_secret';
   error: string | null;
   appIdHint: string | null;
+  autoFixedNote: string | null;
 }
 
 export function getFacebookAppConfigStatus(): FacebookConfigStatus {
-  const appId = getFacebookAppId();
-  const appSecret = getFacebookAppSecret();
+  const { appId, appSecret, autoFixedNote } = resolveFacebookCredentials();
 
   if (!appId && !appSecret) {
     return {
@@ -160,6 +306,7 @@ export function getFacebookAppConfigStatus(): FacebookConfigStatus {
       error:
         'Meta App credentials (FACEBOOK_APP_ID and FACEBOOK_APP_SECRET) are not configured yet in Settings > Secrets.',
       appIdHint: null,
+      autoFixedNote: null,
     };
   }
 
@@ -169,6 +316,7 @@ export function getFacebookAppConfigStatus(): FacebookConfigStatus {
       code: 'missing_app_id',
       error: 'FACEBOOK_APP_ID is missing in Settings > Secrets.',
       appIdHint: null,
+      autoFixedNote: null,
     };
   }
 
@@ -177,8 +325,9 @@ export function getFacebookAppConfigStatus(): FacebookConfigStatus {
       configured: false,
       code: 'invalid_app_id',
       error:
-        'FACEBOOK_APP_ID in Settings > Secrets contains non-numeric characters. Copy only the numeric App ID from Meta for Developers (App settings > Basic > App ID), not your Page URL, App Name, or App Secret.',
-      appIdHint: 'contains letters, spaces, or symbols (digits only expected)',
+        'FACEBOOK_APP_ID in Settings > Secrets does not contain a valid numeric Meta App ID. Copy the App ID from Meta for Developers (App settings > Basic > App ID), not your Page URL, App Name, or App Secret.',
+      appIdHint: classifyInvalidAppId(appId),
+      autoFixedNote: null,
     };
   }
 
@@ -189,6 +338,7 @@ export function getFacebookAppConfigStatus(): FacebookConfigStatus {
       error:
         'FACEBOOK_APP_ID does not look like a valid Meta App ID length. Meta App IDs are typically 15–16 digits found under Meta for Developers > App settings > Basic > App ID.',
       appIdHint: `received ${appId.length} digits (expected 10–20 digits)`,
+      autoFixedNote: null,
     };
   }
 
@@ -198,6 +348,7 @@ export function getFacebookAppConfigStatus(): FacebookConfigStatus {
       code: 'missing_secret',
       error: 'FACEBOOK_APP_SECRET is missing in Settings > Secrets.',
       appIdHint: null,
+      autoFixedNote,
     };
   }
 
@@ -206,6 +357,7 @@ export function getFacebookAppConfigStatus(): FacebookConfigStatus {
     code: 'ok',
     error: null,
     appIdHint: null,
+    autoFixedNote,
   };
 }
 

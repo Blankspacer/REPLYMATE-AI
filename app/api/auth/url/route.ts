@@ -21,6 +21,7 @@ export async function GET() {
         configured: false,
         configCode: configStatus.code,
         appIdHint: configStatus.appIdHint,
+        autoFixedNote: configStatus.autoFixedNote,
         redirectUri,
         webhookUrl,
         error: configStatus.error,
