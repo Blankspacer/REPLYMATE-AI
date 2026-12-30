@@ -87,11 +87,13 @@ export function LandingView() {
       {/* Strict 3-zone Top Bar Contract */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
         <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-8">
-          <a
-            href="#top"
-            className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
-          >
-            ReplyMate AI
+          <a href="#top" className="flex flex-col shrink-0 leading-tight">
+            <span className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap">
+              ReplyMate AI
+            </span>
+            <span className="text-[11px] font-medium text-slate-500 whitespace-nowrap">
+              A product by DoublewAI
+            </span>
           </a>
 
           <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600">
@@ -536,7 +538,10 @@ export function LandingView() {
 
       <footer className="border-t border-slate-200 bg-white">
         <div className="max-w-6xl mx-auto px-6 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
-          <span className="font-display font-semibold text-slate-900 text-sm">ReplyMate AI</span>
+          <div className="flex flex-col items-center sm:items-start leading-tight">
+            <span className="font-display font-semibold text-slate-900 text-sm">ReplyMate AI</span>
+            <span className="text-[11px] text-slate-500 mt-0.5">A product by DoublewAI</span>
+          </div>
           <span>Turn Every Customer Conversation Into an Opportunity.</span>
           <span>@2026 Doublewbdai</span>
         </div>

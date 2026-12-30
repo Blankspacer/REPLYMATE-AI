@@ -193,9 +193,14 @@ export function WorkspaceShell() {
   const SidebarContent = (
     <div className="flex flex-col h-full bg-white border-r border-slate-200">
       <div className="h-16 px-6 flex items-center justify-between border-b border-slate-100">
-        <span className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0">
-          ReplyMate AI
-        </span>
+        <div className="flex flex-col leading-tight min-w-0">
+          <span className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap">
+            ReplyMate AI
+          </span>
+          <span className="text-[11px] font-medium text-slate-500 whitespace-nowrap">
+            A product by DoublewAI
+          </span>
+        </div>
         <button
           type="button"
           onClick={() => setMobileMenuOpen(false)}
