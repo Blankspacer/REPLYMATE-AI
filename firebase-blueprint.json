@@ -132,6 +132,45 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "SocialPage": {
+      "title": "SocialPage",
+      "description": "Seller-connected Facebook or Instagram page metadata and auto-reply preferences. Never stores OAuth access tokens.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "platform": { "type": "string", "enum": ["facebook", "instagram"] },
+        "pageName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "pageUrl": { "type": "string", "minLength": 10, "maxLength": 300 },
+        "externalPageId": { "type": "string", "maxLength": 80 },
+        "connectionStatus": {
+          "type": "string",
+          "enum": ["pending_approval", "connected", "disconnected"]
+        },
+        "autoReplyEnabled": { "type": "boolean" },
+        "replyLanguage": { "type": "string", "enum": ["Bangla", "English", "Banglish"] },
+        "replyTone": {
+          "type": "string",
+          "enum": ["Professional", "Friendly", "Persuasive", "Premium", "Casual", "Short and direct"]
+        },
+        "fallbackMessage": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "platform",
+        "pageName",
+        "pageUrl",
+        "externalPageId",
+        "connectionStatus",
+        "autoReplyEnabled",
+        "replyLanguage",
+        "replyTone",
+        "fallbackMessage",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -146,6 +185,10 @@
     "/replies/{replyId}": {
       "schema": { "$ref": "#/entities/SavedReply" },
       "description": "Seller-owned generated and edited customer reply history."
+    },
+    "/socialPages/{pageDocId}": {
+      "schema": { "$ref": "#/entities/SocialPage" },
+      "description": "Seller-owned Facebook Page link and auto-reply configuration without access tokens."
     }
   }
 }

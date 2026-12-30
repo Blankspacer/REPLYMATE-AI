@@ -18,7 +18,13 @@ import {
 import { FIELD_LIMITS } from '@/lib/constants';
 import { db } from '@/lib/firebase';
 import { handleFirestoreError, OperationType } from '@/lib/firestore-errors';
-import type { ProductRecord, ReplyFormInput, SavedReplyRecord, UserProfile } from '@/lib/types';
+import type {
+  ProductRecord,
+  ReplyFormInput,
+  SavedReplyRecord,
+  SocialPageRecord,
+  UserProfile,
+} from '@/lib/types';
 
 function clamp(val: string | undefined, max: number): string {
   return (val ?? '').trim().slice(0, max);
@@ -305,6 +311,105 @@ export async function deleteSavedReply(replyId: string): Promise<void> {
   const path = `replies/${replyId}`;
   try {
     await deleteDoc(doc(db, 'replies', replyId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function listUserSocialPages(uid: string): Promise<SocialPageRecord[]> {
+  const path = 'socialPages';
+  try {
+    const q = query(collection(db, 'socialPages'), where('ownerId', '==', uid), limit(25));
+    const snap = await getDocs(q);
+    const items = snap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        ownerId: String(data.ownerId ?? uid),
+        platform: data.platform === 'instagram' ? 'instagram' : 'facebook',
+        pageName: String(data.pageName ?? ''),
+        pageUrl: String(data.pageUrl ?? ''),
+        externalPageId: String(data.externalPageId ?? ''),
+        connectionStatus:
+          data.connectionStatus === 'connected' || data.connectionStatus === 'disconnected'
+            ? data.connectionStatus
+            : 'pending_approval',
+        autoReplyEnabled: Boolean(data.autoReplyEnabled),
+        replyLanguage: data.replyLanguage ?? 'Banglish',
+        replyTone: data.replyTone ?? 'Friendly',
+        fallbackMessage: String(data.fallbackMessage ?? ''),
+        createdAt: toDateOrNull(data.createdAt),
+        updatedAt: toDateOrNull(data.updatedAt),
+      } satisfies SocialPageRecord;
+    });
+    return items.sort((a, b) => (b.updatedAt?.getTime() ?? 0) - (a.updatedAt?.getTime() ?? 0));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function createSocialPage(
+  uid: string,
+  data: Omit<SocialPageRecord, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>,
+): Promise<string> {
+  const path = 'socialPages';
+  try {
+    const ref = await addDoc(collection(db, 'socialPages'), {
+      ownerId: uid,
+      platform: data.platform,
+      pageName: clamp(data.pageName, 160),
+      pageUrl: clamp(data.pageUrl, 300),
+      externalPageId: clamp(data.externalPageId, 80),
+      connectionStatus: data.connectionStatus,
+      autoReplyEnabled: Boolean(data.autoReplyEnabled),
+      replyLanguage: data.replyLanguage,
+      replyTone: data.replyTone,
+      fallbackMessage: clamp(data.fallbackMessage, 500),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return ref.id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateSocialPage(
+  pageDocId: string,
+  data: Pick<
+    SocialPageRecord,
+    | 'pageName'
+    | 'pageUrl'
+    | 'externalPageId'
+    | 'connectionStatus'
+    | 'autoReplyEnabled'
+    | 'replyLanguage'
+    | 'replyTone'
+    | 'fallbackMessage'
+  >,
+): Promise<void> {
+  const path = `socialPages/${pageDocId}`;
+  try {
+    await updateDoc(doc(db, 'socialPages', pageDocId), {
+      pageName: clamp(data.pageName, 160),
+      pageUrl: clamp(data.pageUrl, 300),
+      externalPageId: clamp(data.externalPageId, 80),
+      connectionStatus: data.connectionStatus,
+      autoReplyEnabled: Boolean(data.autoReplyEnabled),
+      replyLanguage: data.replyLanguage,
+      replyTone: data.replyTone,
+      fallbackMessage: clamp(data.fallbackMessage, 500),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteSocialPage(pageDocId: string): Promise<void> {
+  const path = `socialPages/${pageDocId}`;
+  try {
+    await deleteDoc(doc(db, 'socialPages', pageDocId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }

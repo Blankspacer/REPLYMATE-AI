@@ -4,6 +4,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   History,
+  Languages,
+  Link2,
   LogOut,
   Menu,
   MessageSquarePlus,
@@ -11,21 +13,31 @@ import {
   Settings,
   X,
 } from 'lucide-react';
-import { listUserProducts, listUserReplies } from '@/lib/firestore-service';
+import { listUserProducts, listUserReplies, listUserSocialPages } from '@/lib/firestore-service';
 import { formatUserFriendlyFirestoreError } from '@/lib/firestore-errors';
-import type { ProductRecord, ReplyFormInput, SavedReplyRecord, UserProfile } from '@/lib/types';
+import type {
+  ProductRecord,
+  ReplyFormInput,
+  SavedReplyRecord,
+  SocialPageRecord,
+  UserProfile,
+} from '@/lib/types';
 import { useFirebaseAuth } from '@/components/FirebaseProvider';
 import { ReplyComposer } from '@/components/ReplyComposer';
 import { HistoryView } from '@/components/HistoryView';
 import { ProductsView } from '@/components/ProductsView';
 import { SettingsView } from '@/components/SettingsView';
+import { ConnectedPagesView } from '@/components/ConnectedPagesView';
+import { LiveTranslatorView } from '@/components/LiveTranslatorView';
 
-type TabId = 'composer' | 'history' | 'products' | 'settings';
+type TabId = 'composer' | 'history' | 'products' | 'pages' | 'translator' | 'settings';
 
 const NAV_ITEMS: Array<{ id: TabId; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { id: 'composer', label: 'Reply Composer', icon: MessageSquarePlus },
   { id: 'history', label: 'Saved History', icon: History },
   { id: 'products', label: 'My Products', icon: Package },
+  { id: 'pages', label: 'Connected Pages', icon: Link2 },
+  { id: 'translator', label: 'Live Translator', icon: Languages },
   { id: 'settings', label: 'Business Defaults', icon: Settings },
 ];
 
@@ -38,6 +50,8 @@ export function WorkspaceShell() {
   const [loadingProducts, setLoadingProducts] = useState(true);
   const [replies, setReplies] = useState<SavedReplyRecord[]>([]);
   const [loadingReplies, setLoadingReplies] = useState(true);
+  const [socialPages, setSocialPages] = useState<SocialPageRecord[]>([]);
+  const [loadingPages, setLoadingPages] = useState(true);
 
   const buildDefaultForm = useCallback(
     (p: UserProfile | null): ReplyFormInput => ({
@@ -100,6 +114,19 @@ export function WorkspaceShell() {
     }
   }, [uid, notify]);
 
+  const refreshSocialPages = useCallback(async () => {
+    if (!uid) return;
+    setLoadingPages(true);
+    try {
+      const list = await listUserSocialPages(uid);
+      setSocialPages(list);
+    } catch (err) {
+      notify(formatUserFriendlyFirestoreError(err), 'error');
+    } finally {
+      setLoadingPages(false);
+    }
+  }, [uid, notify]);
+
   useEffect(() => {
     if (!uid) return;
     let active = true;
@@ -123,6 +150,17 @@ export function WorkspaceShell() {
       })
       .finally(() => {
         if (active) setLoadingReplies(false);
+      });
+
+    listUserSocialPages(uid)
+      .then((list) => {
+        if (active) setSocialPages(list);
+      })
+      .catch((err) => {
+        if (active) notify(formatUserFriendlyFirestoreError(err), 'error');
+      })
+      .finally(() => {
+        if (active) setLoadingPages(false);
       });
 
     return () => {
@@ -390,6 +428,30 @@ export function WorkspaceShell() {
                   defaultDeliveryTime={profile?.defaultDeliveryTime ?? ''}
                   onProductsChanged={refreshProducts}
                   onUseProduct={handleUseProduct}
+                />
+              )}
+
+              {activeTab === 'pages' && (
+                <ConnectedPagesView
+                  uid={user.uid}
+                  products={products}
+                  socialPages={socialPages}
+                  loadingPages={loadingPages}
+                  defaultLanguage={profile?.defaultLanguage ?? 'Banglish'}
+                  defaultTone={profile?.defaultTone ?? 'Friendly'}
+                  onSocialPagesChanged={refreshSocialPages}
+                  onNotify={notify}
+                />
+              )}
+
+              {activeTab === 'translator' && (
+                <LiveTranslatorView
+                  onSendToComposer={(text) => {
+                    setForm((prev) => ({ ...prev, customerQuestion: text }));
+                    setActiveTab('composer');
+                    notify('Translated text added to Customer Question.');
+                  }}
+                  onNotify={notify}
                 />
               )}
 

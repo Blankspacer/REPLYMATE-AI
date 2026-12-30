@@ -311,5 +311,90 @@ service cloud.firestore {
         isValidId(replyId) &&
         existing().ownerId == request.auth.uid;
     }
+
+    function isValidSocialPlatform(platform) {
+      return platform is string && platform.size() <= 16 && platform in ['facebook', 'instagram'];
+    }
+
+    function isValidConnectionStatus(status) {
+      return status is string && status.size() <= 24 && status in ['pending_approval', 'connected', 'disconnected'];
+    }
+
+    // Validation Blueprint: SocialPage (metadata only; never stores access tokens)
+    function isValidSocialPage(data) {
+      return data.keys().hasAll([
+        'ownerId',
+        'platform',
+        'pageName',
+        'pageUrl',
+        'externalPageId',
+        'connectionStatus',
+        'autoReplyEnabled',
+        'replyLanguage',
+        'replyTone',
+        'fallbackMessage',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId',
+        'platform',
+        'pageName',
+        'pageUrl',
+        'externalPageId',
+        'connectionStatus',
+        'autoReplyEnabled',
+        'replyLanguage',
+        'replyTone',
+        'fallbackMessage',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+      isValidSocialPlatform(data.platform) &&
+      data.pageName is string && data.pageName.size() >= 1 && data.pageName.size() <= 160 &&
+      data.pageUrl is string && data.pageUrl.size() >= 10 && data.pageUrl.size() <= 300 &&
+      data.pageUrl.matches('^https://.*') &&
+      data.externalPageId is string && data.externalPageId.size() <= 80 &&
+      isValidConnectionStatus(data.connectionStatus) &&
+      data.autoReplyEnabled is bool &&
+      isValidLanguage(data.replyLanguage) &&
+      isValidTone(data.replyTone) &&
+      data.fallbackMessage is string && data.fallbackMessage.size() <= 500 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // /socialPages/{pageDocId} — seller-owned connected social page links & auto-reply settings
+    match /socialPages/{pageDocId} {
+      allow get: if isValidId(pageDocId) && isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerified() &&
+        isValidId(pageDocId) &&
+        isValidSocialPage(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidSocialPage(incoming()) &&
+        isValidId(pageDocId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'pageName',
+          'pageUrl',
+          'externalPageId',
+          'connectionStatus',
+          'autoReplyEnabled',
+          'replyLanguage',
+          'replyTone',
+          'fallbackMessage',
+          'updatedAt'
+        ]);
+      allow delete: if isVerified() &&
+        isValidId(pageDocId) &&
+        existing().ownerId == request.auth.uid;
+    }
   }
 }
