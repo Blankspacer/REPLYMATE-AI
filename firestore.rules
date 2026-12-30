@@ -1,0 +1,315 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidLanguage(lang) {
+      return lang is string && lang.size() <= 16 && lang in ['Bangla', 'English', 'Banglish'];
+    }
+
+    function isValidTone(tone) {
+      return tone is string && tone.size() <= 24 && tone in [
+        'Professional',
+        'Friendly',
+        'Persuasive',
+        'Premium',
+        'Casual',
+        'Short and direct'
+      ];
+    }
+
+    function isValidCurrency(curr) {
+      return curr is string && curr.size() <= 8 && curr in ['BDT', 'USD', 'GBP', 'EUR', 'INR'];
+    }
+
+    function isValidCategory(cat) {
+      return cat is string && cat.size() <= 48 && cat in [
+        'General customer inquiry',
+        'Product price inquiry',
+        'Product feature explanation',
+        'Delivery inquiry',
+        'Stock availability inquiry',
+        'Discount inquiry',
+        'Order confirmation',
+        'Payment instruction',
+        'Complaint response',
+        'Customer follow-up',
+        'Upselling recommendation',
+        'Cross-selling recommendation'
+      ];
+    }
+
+    function isValidMissingFacts(facts) {
+      return facts is list &&
+        facts.size() <= 12 &&
+        (facts.size() == 0 || (facts[0] is string && facts[0].size() <= 120));
+    }
+
+    // Validation Blueprint: UserProfile
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+        'userId',
+        'displayName',
+        'businessName',
+        'email',
+        'defaultLanguage',
+        'defaultTone',
+        'defaultDeliveryCharges',
+        'defaultDeliveryTime',
+        'currency',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId',
+        'displayName',
+        'businessName',
+        'email',
+        'defaultLanguage',
+        'defaultTone',
+        'defaultDeliveryCharges',
+        'defaultDeliveryTime',
+        'currency',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.userId is string && isValidId(data.userId) && data.userId == request.auth.uid &&
+      data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+      data.businessName is string && data.businessName.size() <= 120 &&
+      data.email is string && data.email.size() >= 3 && data.email.size() <= 180 &&
+      isValidLanguage(data.defaultLanguage) &&
+      isValidTone(data.defaultTone) &&
+      data.defaultDeliveryCharges is string && data.defaultDeliveryCharges.size() <= 200 &&
+      data.defaultDeliveryTime is string && data.defaultDeliveryTime.size() <= 160 &&
+      isValidCurrency(data.currency) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: Product
+    function isValidProduct(data) {
+      return data.keys().hasAll([
+        'ownerId',
+        'name',
+        'price',
+        'description',
+        'features',
+        'deliveryCharges',
+        'deliveryTime',
+        'stockStatus',
+        'discounts',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId',
+        'name',
+        'price',
+        'description',
+        'features',
+        'deliveryCharges',
+        'deliveryTime',
+        'stockStatus',
+        'discounts',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+      data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
+      data.price is string && data.price.size() <= 80 &&
+      data.description is string && data.description.size() <= 1500 &&
+      data.features is string && data.features.size() <= 1500 &&
+      data.deliveryCharges is string && data.deliveryCharges.size() <= 200 &&
+      data.deliveryTime is string && data.deliveryTime.size() <= 160 &&
+      data.stockStatus is string && data.stockStatus.size() <= 120 &&
+      data.discounts is string && data.discounts.size() <= 240 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: SavedReply
+    function isValidSavedReply(data) {
+      return data.keys().hasAll([
+        'ownerId',
+        'productName',
+        'productPrice',
+        'productDescription',
+        'productFeatures',
+        'deliveryCharges',
+        'deliveryTime',
+        'stockStatus',
+        'discounts',
+        'customerQuestion',
+        'language',
+        'tone',
+        'category',
+        'generatedReply',
+        'missingFacts',
+        'safetyNotice',
+        'isEdited',
+        'isPinned',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId',
+        'productName',
+        'productPrice',
+        'productDescription',
+        'productFeatures',
+        'deliveryCharges',
+        'deliveryTime',
+        'stockStatus',
+        'discounts',
+        'customerQuestion',
+        'language',
+        'tone',
+        'category',
+        'generatedReply',
+        'missingFacts',
+        'safetyNotice',
+        'isEdited',
+        'isPinned',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+      data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 160 &&
+      data.productPrice is string && data.productPrice.size() <= 80 &&
+      data.productDescription is string && data.productDescription.size() <= 1500 &&
+      data.productFeatures is string && data.productFeatures.size() <= 1500 &&
+      data.deliveryCharges is string && data.deliveryCharges.size() <= 200 &&
+      data.deliveryTime is string && data.deliveryTime.size() <= 160 &&
+      data.stockStatus is string && data.stockStatus.size() <= 120 &&
+      data.discounts is string && data.discounts.size() <= 240 &&
+      data.customerQuestion is string && data.customerQuestion.size() >= 1 && data.customerQuestion.size() <= 1500 &&
+      isValidLanguage(data.language) &&
+      isValidTone(data.tone) &&
+      isValidCategory(data.category) &&
+      data.generatedReply is string && data.generatedReply.size() >= 1 && data.generatedReply.size() <= 4000 &&
+      isValidMissingFacts(data.missingFacts) &&
+      data.safetyNotice is string && data.safetyNotice.size() <= 500 &&
+      data.isEdited is bool &&
+      data.isPinned is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // /users/{userId} — strictly private seller profile (PII email isolated to owner only)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerified() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserProfile(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidUserProfile(incoming()) &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'businessName',
+          'defaultLanguage',
+          'defaultTone',
+          'defaultDeliveryCharges',
+          'defaultDeliveryTime',
+          'currency',
+          'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // /products/{productId} — seller-owned saved product catalog
+    match /products/{productId} {
+      allow get: if isValidId(productId) && isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerified() &&
+        isValidId(productId) &&
+        isValidProduct(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidProduct(incoming()) &&
+        isValidId(productId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name',
+          'price',
+          'description',
+          'features',
+          'deliveryCharges',
+          'deliveryTime',
+          'stockStatus',
+          'discounts',
+          'updatedAt'
+        ]);
+      allow delete: if isVerified() &&
+        isValidId(productId) &&
+        existing().ownerId == request.auth.uid;
+    }
+
+    // /replies/{replyId} — seller-owned customer reply history
+    match /replies/{replyId} {
+      allow get: if isValidId(replyId) && isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerified() &&
+        isValidId(replyId) &&
+        isValidSavedReply(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidSavedReply(incoming()) &&
+        isValidId(replyId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['generatedReply', 'isEdited', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['isPinned', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['generatedReply', 'isEdited', 'isPinned', 'updatedAt'])
+        );
+      allow delete: if isVerified() &&
+        isValidId(replyId) &&
+        existing().ownerId == request.auth.uid;
+    }
+  }
+}

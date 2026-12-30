@@ -1,0 +1,151 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Registered seller profile and default reply preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "businessName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 180 },
+        "defaultLanguage": { "type": "string", "enum": ["Bangla", "English", "Banglish"] },
+        "defaultTone": {
+          "type": "string",
+          "enum": ["Professional", "Friendly", "Persuasive", "Premium", "Casual", "Short and direct"]
+        },
+        "defaultDeliveryCharges": { "type": "string", "maxLength": 200 },
+        "defaultDeliveryTime": { "type": "string", "maxLength": 160 },
+        "currency": { "type": "string", "enum": ["BDT", "USD", "GBP", "EUR", "INR"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "businessName",
+        "email",
+        "defaultLanguage",
+        "defaultTone",
+        "defaultDeliveryCharges",
+        "defaultDeliveryTime",
+        "currency",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Reusable seller product record for fast customer reply generation.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "price": { "type": "string", "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "features": { "type": "string", "maxLength": 1500 },
+        "deliveryCharges": { "type": "string", "maxLength": 200 },
+        "deliveryTime": { "type": "string", "maxLength": 160 },
+        "stockStatus": { "type": "string", "maxLength": 120 },
+        "discounts": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "price",
+        "description",
+        "features",
+        "deliveryCharges",
+        "deliveryTime",
+        "stockStatus",
+        "discounts",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavedReply": {
+      "title": "SavedReply",
+      "description": "Saved customer reply history item generated or edited by a seller.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "productPrice": { "type": "string", "maxLength": 80 },
+        "productDescription": { "type": "string", "maxLength": 1500 },
+        "productFeatures": { "type": "string", "maxLength": 1500 },
+        "deliveryCharges": { "type": "string", "maxLength": 200 },
+        "deliveryTime": { "type": "string", "maxLength": 160 },
+        "stockStatus": { "type": "string", "maxLength": 120 },
+        "discounts": { "type": "string", "maxLength": 240 },
+        "customerQuestion": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "language": { "type": "string", "enum": ["Bangla", "English", "Banglish"] },
+        "tone": {
+          "type": "string",
+          "enum": ["Professional", "Friendly", "Persuasive", "Premium", "Casual", "Short and direct"]
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "General customer inquiry",
+            "Product price inquiry",
+            "Product feature explanation",
+            "Delivery inquiry",
+            "Stock availability inquiry",
+            "Discount inquiry",
+            "Order confirmation",
+            "Payment instruction",
+            "Complaint response",
+            "Customer follow-up",
+            "Upselling recommendation",
+            "Cross-selling recommendation"
+          ]
+        },
+        "generatedReply": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "missingFacts": { "type": "array" },
+        "safetyNotice": { "type": "string", "maxLength": 500 },
+        "isEdited": { "type": "boolean" },
+        "isPinned": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "productName",
+        "productPrice",
+        "productDescription",
+        "productFeatures",
+        "deliveryCharges",
+        "deliveryTime",
+        "stockStatus",
+        "discounts",
+        "customerQuestion",
+        "language",
+        "tone",
+        "category",
+        "generatedReply",
+        "missingFacts",
+        "safetyNotice",
+        "isEdited",
+        "isPinned",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private seller profile containing email and business defaults. Restricted strictly to the owning user."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Seller-owned reusable product catalog entries."
+    },
+    "/replies/{replyId}": {
+      "schema": { "$ref": "#/entities/SavedReply" },
+      "description": "Seller-owned generated and edited customer reply history."
+    }
+  }
+}

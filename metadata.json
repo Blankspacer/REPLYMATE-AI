@@ -1,0 +1,6 @@
+{
+  "name": "ReplyMate AI",
+  "description": "Turn Every Customer Conversation Into an Opportunity. Your AI-powered sales assistant for faster, smarter and more professional customer replies.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
